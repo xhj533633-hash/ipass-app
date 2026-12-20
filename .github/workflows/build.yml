@@ -1,0 +1,32 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned IPA with official Xcode SDK
+        run: bash build.sh
+      - name: Publish IPA (base64 parts) to dist branch
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/dist && mkdir -p /tmp/dist
+          base64 -i iPass-unsigned.ipa -o /tmp/ipa.b64
+          split -b 8m /tmp/ipa.b64 /tmp/dist/ipa.b64.
+          shasum -a 256 iPass-unsigned.ipa | awk '{print $1}' > /tmp/dist/sha256.txt
+          ls /tmp/dist > /tmp/dist/list.txt
+          cd /tmp/dist
+          git init -q -b dist
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add -A
+          git commit -qm "iPass IPA $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" dist
