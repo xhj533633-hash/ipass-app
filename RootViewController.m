@@ -144,7 +144,11 @@ static const CGFloat kCapsuleHeight = 54.0;
 // background lens with a label-colour title (inverts in Dark Mode);
 // everything else is label / secondaryLabel semantic colours.
 - (UIColor *)selectedTabPillColor {
-    return [UIColor systemBackgroundColor];
+    // v3.4 (user's screenshot vs Photos tab bar): white lens on the
+    // near-white glass capsule was invisible; native selected pill
+    // is a clear light gray -- secondarySystemFill is that gray and
+    // adapts in dark mode
+    return [UIColor secondarySystemFillColor];
 }
 
 // Interruptible system spring; Reduce Motion lands instantly.
@@ -534,7 +538,7 @@ static const CGFloat kCapsuleHeight = 54.0;
         pill.layer.cornerRadius = btnH / 2.0;
         pill.layer.cornerCurve = kCACornerCurveContinuous;
         pill.layer.shadowColor = [UIColor blackColor].CGColor;
-        pill.layer.shadowOpacity = 0.12;
+        pill.layer.shadowOpacity = 0; // flat gray like the native tab pill
         pill.layer.shadowRadius = 6;
         pill.layer.shadowOffset = CGSizeMake(0, 2);
         [self.tabScroll insertSubview:pill atIndex:0];
