@@ -1,6 +1,6 @@
 Package: com.jack.ipass
 Name: iPass
-Version: 3.2
+Version: 3.3
 Architecture: iphoneos-arm64
 Description: Record accounts and passwords; tap a value to copy, one edit toggle for the whole list
 Maintainer: jack

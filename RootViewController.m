@@ -790,11 +790,105 @@ static const CGFloat kCapsuleHeight = 54.0;
 
 #pragma mark - Card context menu (long press a copy button)
 
+
+// v3.3: extra rows beyond account/password (backup email etc.).
+// Stored inside the same item dict as extras: [{label, value}, ...]
+// under the unchanged ipass_tabs_v1 key, so old data loads as-is
+// (no extras key = no extra rows) and the label is user-editable.
+- (NSMutableArray *)extrasOfItem:(NSMutableDictionary *)item {
+    NSMutableArray *extras = item[@"extras"];
+    if (![extras isKindOfClass:[NSMutableArray class]]) {
+        extras = extras ? [extras mutableCopy] : [NSMutableArray array];
+        item[@"extras"] = extras;
+    }
+    for (NSInteger i = 0; i < (NSInteger)extras.count; i++) {
+        if (![extras[i] isKindOfClass:[NSMutableDictionary class]]) {
+            extras[i] = [extras[i] mutableCopy];
+        }
+    }
+    return extras;
+}
+
+- (CGFloat)cardHeightForItem:(NSMutableDictionary *)item {
+    return kCardHeight + (CGFloat)[self extrasOfItem:item].count * kRowHeight;
+}
+
+- (void)addExtraRowAtIndex:(NSInteger)index {
+    [self.view endEditing:YES];
+    NSMutableArray *items = [self currentItems];
+    if (index < 0 || index >= (NSInteger)items.count) { return; }
+    NSMutableArray *extras = [self extrasOfItem:items[index]];
+    NSString *label = extras.count == 0 ? @"备用邮箱" : @"备注";
+    [extras addObject:[@{@"label": label, @"value": @""} mutableCopy]];
+    [self saveTabs];
+    // land in edit mode with the new row's value field focused,
+    // ready to type; tap its name on the left to rename it
+    self.editingAll = YES;
+    [self refreshNavEditButton];
+    [self rebuildCards];
+    NSInteger extraIndex = (NSInteger)extras.count - 1;
+    for (UIView *card in self.cardViews) {
+        if (card.tag != index) { continue; }
+        CGRect visible = CGRectInset(card.frame, 0, -40);
+        [self.scrollView scrollRectToVisible:visible animated:YES];
+        UITextField *field = [self fieldWithTag:300000 + index * 1000 + extraIndex inView:card];
+        [field becomeFirstResponder];
+        break;
+    }
+}
+
+- (void)deleteLastExtraRowAtIndex:(NSInteger)index {
+    [self.view endEditing:YES];
+    NSMutableArray *items = [self currentItems];
+    if (index < 0 || index >= (NSInteger)items.count) { return; }
+    NSMutableArray *extras = [self extrasOfItem:items[index]];
+    if (extras.count == 0) { return; }
+    NSString *value = extras.lastObject[@"value"] ?: @"";
+    if (value.length == 0) {
+        [extras removeLastObject];
+        [self saveTabs];
+        [self rebuildCardsWithCrossfade];
+        return;
+    }
+    NSString *label = extras.lastObject[@"label"] ?: @"这一栏";
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:[NSString stringWithFormat:@"删除「%@」这一栏？", label]
+                         message:@"这一栏填的内容会一起删掉。"
+                  preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"删除" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        NSMutableArray *tabItems = [self currentItems];
+        if (index < (NSInteger)tabItems.count) {
+            NSMutableArray *ex = [self extrasOfItem:tabItems[index]];
+            if (ex.count > 0) { [ex removeLastObject]; }
+            [self saveTabs];
+            [self rebuildCardsWithCrossfade];
+        }
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (UIMenu *)cardMenuForIndex:(NSInteger)index {
     NSMutableArray *items = [self currentItems];
     if (index < 0 || index >= (NSInteger)items.count) { return nil; }
 
     NSMutableArray<UIAction *> *actions = [NSMutableArray array];
+    UIAction *addRow = [UIAction actionWithTitle:@"增加一栏"
+                                           image:[UIImage systemImageNamed:@"plus"]
+                                      identifier:nil
+                                         handler:^(__kindof UIAction * _Nonnull action) {
+        [self addExtraRowAtIndex:index];
+    }];
+    [actions addObject:addRow];
+    if ([self extrasOfItem:items[index]].count > 0) {
+        UIAction *delRow = [UIAction actionWithTitle:@"删除最后一栏"
+                                               image:[UIImage systemImageNamed:@"minus.circle"]
+                                          identifier:nil
+                                             handler:^(__kindof UIAction * _Nonnull action) {
+            [self deleteLastExtraRowAtIndex:index];
+        }];
+        [actions addObject:delRow];
+    }
     for (NSInteger i = 0; i < (NSInteger)self.tabs.count; i++) {
         if (i == self.tab) { continue; }
         NSInteger target = i;
@@ -977,10 +1071,20 @@ static const CGFloat kCapsuleHeight = 54.0;
         if (!searching) { [visible addObject:@(i)]; continue; }
         NSString *acc = items[i][@"account"] ?: @"";
         NSString *nm = items[i][@"name"] ?: @"";
-        if ([acc rangeOfString:self.searchText options:NSCaseInsensitiveSearch].location != NSNotFound ||
-            [nm rangeOfString:self.searchText options:NSCaseInsensitiveSearch].location != NSNotFound) {
-            [visible addObject:@(i)];
+        BOOL hit = [acc rangeOfString:self.searchText options:NSCaseInsensitiveSearch].location != NSNotFound ||
+            [nm rangeOfString:self.searchText options:NSCaseInsensitiveSearch].location != NSNotFound;
+        if (!hit) {
+            for (NSDictionary *extra in [self extrasOfItem:items[i]]) {
+                NSString *el = extra[@"label"] ?: @"";
+                NSString *ev = extra[@"value"] ?: @"";
+                if ([el rangeOfString:self.searchText options:NSCaseInsensitiveSearch].location != NSNotFound ||
+                    [ev rangeOfString:self.searchText options:NSCaseInsensitiveSearch].location != NSNotFound) {
+                    hit = YES;
+                    break;
+                }
+            }
         }
+        if (hit) { [visible addObject:@(i)]; }
     }
 
     if (visible.count == 0) {
@@ -995,10 +1099,11 @@ static const CGFloat kCapsuleHeight = 54.0;
     } else {
         for (NSNumber *n in visible) {
             UIView *card = [self cardForIndex:n.integerValue width:cardW];
-            card.frame = CGRectMake(16, y, cardW, kCardHeight);
+            CGFloat cardH = [self cardHeightForItem:items[n.integerValue]];
+            card.frame = CGRectMake(16, y, cardW, cardH);
             [self.scrollView addSubview:card];
             [self.cardViews addObject:card];
-            y += kCardHeight + 14;
+            y += cardH + 14;
         }
         y += 2;
     }
@@ -1071,6 +1176,40 @@ static const CGFloat kCapsuleHeight = 54.0;
     UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:pointSize
                                                                                         weight:UIImageSymbolWeightSemibold];
     return [[UIImage systemImageNamed:name] imageByApplyingSymbolConfiguration:cfg];
+}
+
+
+// one extra row: editable name on the left (user's call -- rename
+// 备用邮箱 to anything), value on the right; tap value copies
+// outside edit mode, same as the account row
+- (UIView *)extraRowAtY:(CGFloat)rowY width:(CGFloat)rowW
+                  label:(NSString *)label value:(NSString *)value
+                  index:(NSInteger)index extraIndex:(NSInteger)extraIndex {
+    UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, rowY, rowW, kRowHeight)];
+    UITextField *lab = [[UITextField alloc] initWithFrame:CGRectMake(14, 0, 64, kRowHeight)];
+    lab.text = label;
+    lab.placeholder = @"名称";
+    lab.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    lab.textColor = [UIColor secondaryLabelColor];
+    lab.tag = 400000 + index * 1000 + extraIndex;
+    lab.delegate = self;
+    lab.returnKeyType = UIReturnKeyDone;
+    lab.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    lab.autocorrectionType = UITextAutocorrectionTypeNo;
+    [box addSubview:lab];
+
+    UITextField *field = [[UITextField alloc]
+        initWithFrame:CGRectMake(82, 0, rowW - 82 - 58, kRowHeight)];
+    field.font = [UIFont systemFontOfSize:16];
+    field.text = value;
+    field.placeholder = @"输入内容";
+    field.tag = 300000 + index * 1000 + extraIndex;
+    field.delegate = self;
+    field.returnKeyType = UIReturnKeyDone;
+    field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    field.autocorrectionType = UITextAutocorrectionTypeNo;
+    [box addSubview:field];
+    return box;
 }
 
 - (UIButton *)cardMenuButtonAtY:(CGFloat)rowY cardW:(CGFloat)cardW index:(NSInteger)index {
@@ -1154,7 +1293,7 @@ static const CGFloat kCapsuleHeight = 54.0;
 - (UIView *)cardForIndex:(NSInteger)index width:(CGFloat)cardW {
     NSMutableDictionary *item = [self currentItems][index];
 
-    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, cardW, kCardHeight)];
+    UIView *card = [[UIView alloc] initWithFrame:CGRectMake(0, 0, cardW, [self cardHeightForItem:item])];
     // Content layer: opaque system background, no glass.
     card.backgroundColor = [UIColor systemBackgroundColor];
     card.layer.cornerRadius = 20;
@@ -1180,6 +1319,18 @@ static const CGFloat kCapsuleHeight = 54.0;
                            placeholder:@"输入密码" tag:20000 + index secure:YES index:index];
     [card addSubview:passwordRow];
 
+    NSMutableArray *extras = [self extrasOfItem:item];
+    for (NSInteger j = 0; j < (NSInteger)extras.count; j++) {
+        CGFloat rowY = 8 + kRowHeight * (2 + j);
+        UIView *line = [[UIView alloc] initWithFrame:CGRectMake(14, rowY, cardW - 28, 0.5)];
+        line.backgroundColor = [UIColor separatorColor];
+        [card addSubview:line];
+        UIView *extraRow = [self extraRowAtY:rowY width:cardW
+                                       label:extras[j][@"label"] value:extras[j][@"value"]
+                                       index:index extraIndex:j];
+        [card addSubview:extraRow];
+    }
+
     card.tag = index;
     // long-press-and-drag on the card reorders it (same as the FFmpeg app);
     // the long-press menu (delete / move) lives on the edit-mode ••• button,
@@ -1197,7 +1348,12 @@ static const CGFloat kCapsuleHeight = 54.0;
 #pragma mark - Drag to reorder
 
 - (CGFloat)slotYForIndex:(NSInteger)index {
-    return 16.0 + index * (kCardHeight + 14.0);
+    CGFloat y = 16.0;
+    NSMutableArray *items = [self currentItems];
+    for (NSInteger i = 0; i < index && i < (NSInteger)items.count; i++) {
+        y += [self cardHeightForItem:items[i]] + 14.0;
+    }
+    return y;
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceiveTouch:(UITouch *)touch {
@@ -1280,8 +1436,12 @@ static const CGFloat kCapsuleHeight = 54.0;
     f.origin.y = newY;
     card.frame = f;
 
-    NSInteger target = (NSInteger)llround((newY - 16.0) / (kCardHeight + 14.0));
-    target = MAX(0, MIN(target, count - 1));
+    NSInteger target = 0;
+    CGFloat best = CGFLOAT_MAX;
+    for (NSInteger i = 0; i < count; i++) {
+        CGFloat d = fabs([self slotYForIndex:i] - newY);
+        if (d < best) { best = d; target = i; }
+    }
     if (target == self.draggingIndex) { return; }
 
     NSMutableArray *items = [self currentItems];
@@ -1500,8 +1660,20 @@ static const CGFloat kCapsuleHeight = 54.0;
     // this with a tap gesture recognizer ON the field — on the real device
     // that recognizer swallowed the touch and the field could never take
     // focus even in edit mode, so the recognizers are gone.)
-    NSInteger index = (tag >= 20000) ? tag - 20000 : tag - 10000;
     NSMutableArray *items = [self currentItems];
+    if (tag >= 400000) { return NO; } // extra-row name: edit mode only
+    if (tag >= 300000) {
+        NSInteger index = (tag - 300000) / 1000;
+        NSInteger extraIndex = (tag - 300000) % 1000;
+        if (index >= 0 && index < (NSInteger)items.count) {
+            NSMutableArray *extras = [self extrasOfItem:items[index]];
+            if (extraIndex < (NSInteger)extras.count) {
+                [self flashCopiedField:textField value:extras[extraIndex][@"value"]];
+            }
+        }
+        return NO;
+    }
+    NSInteger index = (tag >= 20000) ? tag - 20000 : tag - 10000;
     if (index >= 0 && index < (NSInteger)items.count) {
         [self flashCopiedField:textField value:items[index][(tag >= 20000) ? @"password" : @"account"]];
     }
@@ -1519,7 +1691,7 @@ static const CGFloat kCapsuleHeight = 54.0;
 }
 
 - (void)textFieldDidBeginEditing:(UITextField *)textField {
-    if (textField.tag < 20000) { return; }
+    if (textField.tag < 20000 || textField.tag >= 30000) { return; }
     // v2.4: a password being edited shows itself; it hides again when done
     if (textField.secureTextEntry) {
         textField.secureTextEntry = NO;
@@ -1535,6 +1707,21 @@ static const CGFloat kCapsuleHeight = 54.0;
 - (void)textFieldDidEndEditing:(UITextField *)textField {
     if (textField == self.searchField) { return; }
     NSInteger tag = textField.tag;
+    NSMutableArray *items = [self currentItems];
+    if (tag >= 300000) {
+        BOOL isLabel = tag >= 400000;
+        NSInteger base = isLabel ? 400000 : 300000;
+        NSInteger index = (tag - base) / 1000;
+        NSInteger extraIndex = (tag - base) % 1000;
+        if (index >= 0 && index < (NSInteger)items.count) {
+            NSMutableArray *extras = [self extrasOfItem:items[index]];
+            if (extraIndex < (NSInteger)extras.count) {
+                extras[extraIndex][isLabel ? @"label" : @"value"] = textField.text ?: @"";
+                [self saveTabs];
+            }
+        }
+        return;
+    }
     NSString *key = @"name";
     NSInteger index = tag;
     if (tag >= 20000) {
@@ -1544,12 +1731,11 @@ static const CGFloat kCapsuleHeight = 54.0;
         key = @"account";
         index = tag - 10000;
     }
-    NSMutableArray *items = [self currentItems];
     if (index >= 0 && index < (NSInteger)items.count) {
         items[index][key] = textField.text ?: @"";
         [self saveTabs];
     }
-    if (tag >= 20000 && !textField.secureTextEntry) {
+    if (tag >= 20000 && tag < 30000 && !textField.secureTextEntry) {
         // v2.4: the password hides itself again once editing it is over
         textField.secureTextEntry = YES;
         [self setEyeIcon:@"eye.slash" forPasswordField:textField];
