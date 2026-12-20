@@ -551,6 +551,11 @@ static const CGFloat kCapsuleHeight = 54.0;
 - (void)onTabTap:(UIButton *)sender {
     NSInteger target = sender.tag;
     if (target == self.tab || target < 0 || target >= (NSInteger)self.tabs.count) { return; }
+    // v3.1 (user's call): a selection tick the moment the top tab
+    // actually switches, same frame as the lens starts gliding
+    UISelectionFeedbackGenerator *feedback = [[UISelectionFeedbackGenerator alloc] init];
+    [feedback prepare];
+    [feedback selectionChanged];
     [self.view endEditing:YES];
     self.editingAll = NO;
     [self refreshNavEditButton];
@@ -1072,17 +1077,26 @@ static const CGFloat kCapsuleHeight = 54.0;
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
     // Shown only in edit mode, at the account row's right edge, as a
     // small glass circle; the system menu grows out of the button.
-    btn.frame = CGRectMake(cardW - 14 - 36, rowY + (kRowHeight - 36) / 2.0, 36, 36);
-    UIVisualEffectView *glass = IPMakeGlassView(18);
+    btn.frame = CGRectMake(cardW - 14 - 38, rowY + (kRowHeight - 38) / 2.0, 38, 38);
+    UIVisualEffectView *glass = IPMakeGlassView(19);
     glass.frame = btn.bounds;
     glass.userInteractionEnabled = NO;
     glass.autoresizingMask =
         UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [btn insertSubview:glass atIndex:0];
-    [btn setImage:[self symbolImageNamed:@"ellipsis" pointSize:15] forState:UIControlStateNormal];
+    // v3.1 (user's call): the dots read as small gray specks through
+    // the glass at 15pt semibold -- bigger, bold, full label colour
+    // (black in light mode, white in dark) so they are unmistakable
+    UIImageSymbolConfiguration *cfg =
+        [UIImageSymbolConfiguration configurationWithPointSize:20
+                                                        weight:UIImageSymbolWeightBold];
+    UIImage *dots = [[UIImage systemImageNamed:@"ellipsis"]
+        imageByApplyingSymbolConfiguration:cfg];
+    [btn setImage:[dots imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
+         forState:UIControlStateNormal];
     btn.tintColor = [UIColor labelColor];
     btn.backgroundColor = [UIColor clearColor];
-    btn.layer.cornerRadius = 18;
+    btn.layer.cornerRadius = 19;
     btn.layer.cornerCurve = kCACornerCurveContinuous;
     btn.tag = index;
     btn.accessibilityLabel = @"这条记录的菜单";
