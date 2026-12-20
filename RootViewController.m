@@ -1084,16 +1084,23 @@ static const CGFloat kCapsuleHeight = 54.0;
     glass.autoresizingMask =
         UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [btn insertSubview:glass atIndex:0];
-    // v3.1 (user's call): the dots read as small gray specks through
-    // the glass at 15pt semibold -- bigger, bold, full label colour
-    // (black in light mode, white in dark) so they are unmistakable
+    // v3.2 root fix (user's screenshot): a UIButton's own imageView
+    // sits UNDER the inserted glass view, so the glass frosted the
+    // dots pale gray no matter the tint/size. Same structure as the
+    // ＋ button, whose plus is black and clear: dots as a separate
+    // image view ABOVE the glass, 20pt bold, full label colour
+    // (black in light mode like the text beside it, white in dark)
     UIImageSymbolConfiguration *cfg =
         [UIImageSymbolConfiguration configurationWithPointSize:20
                                                         weight:UIImageSymbolWeightBold];
     UIImage *dots = [[UIImage systemImageNamed:@"ellipsis"]
         imageByApplyingSymbolConfiguration:cfg];
-    [btn setImage:[dots imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate]
-         forState:UIControlStateNormal];
+    UIImageView *dotsIcon = [[UIImageView alloc] initWithImage:dots];
+    dotsIcon.tintColor = [UIColor labelColor];
+    dotsIcon.userInteractionEnabled = NO;
+    [dotsIcon sizeToFit];
+    dotsIcon.center = CGPointMake(19, 19);
+    [btn addSubview:dotsIcon];
     btn.tintColor = [UIColor labelColor];
     btn.backgroundColor = [UIColor clearColor];
     btn.layer.cornerRadius = 19;
