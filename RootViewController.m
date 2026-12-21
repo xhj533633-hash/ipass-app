@@ -9,7 +9,7 @@
 // and Reduce Transparency falls back to an opaque system background.
 // Nothing is layered on top of true glass: no fake highlight, no
 // border, no white wash -- the material's own refraction is the look.
-static UIVisualEffect *IPGlassEffect(void) {
+static UIVisualEffect *IPGlassEffectWithTint(UIColor *tint) {
     Class glassClass = NSClassFromString(@"UIGlassEffect");
     if (glassClass) {
         id glass = [[glassClass alloc] init];
@@ -22,8 +22,7 @@ static UIVisualEffect *IPGlassEffect(void) {
                     [glass setValue:@YES forKey:@"interactive"];
                 }
                 if ([glass respondsToSelector:NSSelectorFromString(@"setTintColor:")]) {
-                    [glass setValue:[UIColor colorWithWhite:0.5 alpha:0.04]
-                             forKey:@"tintColor"];
+                    [glass setValue:tint forKey:@"tintColor"];
                 }
                 if ([glass isKindOfClass:[UIVisualEffect class]]) {
                     return glass;
@@ -37,19 +36,23 @@ static UIVisualEffect *IPGlassEffect(void) {
     return [UIBlurEffect effectWithStyle:UIBlurEffectStyleExtraLight];
 }
 
-static void IPApplyGlass(UIVisualEffectView *view) {
+static void IPApplyGlassTint(UIVisualEffectView *view, UIColor *tint) {
     if (UIAccessibilityIsReduceTransparencyEnabled()) {
         view.effect = nil;
         view.backgroundColor = [UIColor secondarySystemBackgroundColor];
     } else {
         view.backgroundColor = [UIColor clearColor];
-        view.effect = IPGlassEffect();
+        view.effect = IPGlassEffectWithTint(tint);
     }
 }
 
-static UIVisualEffectView *IPMakeGlassView(CGFloat cornerRadius) {
+static void IPApplyGlass(UIVisualEffectView *view) {
+    IPApplyGlassTint(view, [UIColor colorWithWhite:0.5 alpha:0.04]);
+}
+
+static UIVisualEffectView *IPMakeGlassViewTint(CGFloat cornerRadius, UIColor *tint) {
     UIVisualEffectView *view = [[UIVisualEffectView alloc] initWithEffect:nil];
-    IPApplyGlass(view);
+    IPApplyGlassTint(view, tint);
     view.layer.cornerRadius = cornerRadius;
     view.layer.cornerCurve = kCACornerCurveContinuous;
     view.clipsToBounds = YES;
@@ -57,6 +60,11 @@ static UIVisualEffectView *IPMakeGlassView(CGFloat cornerRadius) {
     view.contentView.layer.cornerCurve = kCACornerCurveContinuous;
     view.contentView.clipsToBounds = YES;
     return view;
+}
+
+static UIVisualEffectView *IPMakeGlassView(CGFloat cornerRadius) {
+    return IPMakeGlassViewTint(cornerRadius,
+                               [UIColor colorWithWhite:0.5 alpha:0.04]);
 }
 
 // SF Symbol bounce via reflection (iOS 17+); guarded so an unknown
@@ -529,18 +537,16 @@ static const CGFloat kCapsuleHeight = 54.0;
         x += bw + 6;
     }
 
-    // Selection lens: a system-background pill behind the buttons
-    // that glides to the selected tab (segmented-control look).
+    // Selection lens: a gray-tinted glass pill behind the buttons
+    // that glides to the selected tab (v3.5, user's call: the light
+    // gray pill is glass too, not a flat fill). labelColor tint
+    // keeps it gray in light mode and light gray in dark mode.
     if (selectedBtn) {
-        UIView *pill = [[UIView alloc] initWithFrame:selectedBtn.frame];
+        UIColor *pillTint = [[UIColor labelColor] colorWithAlphaComponent:0.18];
+        UIVisualEffectView *pill = IPMakeGlassViewTint(btnH / 2.0, pillTint);
+        pill.frame = selectedBtn.frame;
         pill.tag = 9000;
-        pill.backgroundColor = [self selectedTabPillColor];
-        pill.layer.cornerRadius = btnH / 2.0;
-        pill.layer.cornerCurve = kCACornerCurveContinuous;
-        pill.layer.shadowColor = [UIColor blackColor].CGColor;
-        pill.layer.shadowOpacity = 0; // flat gray like the native tab pill
-        pill.layer.shadowRadius = 6;
-        pill.layer.shadowOffset = CGSizeMake(0, 2);
+        pill.userInteractionEnabled = NO;
         [self.tabScroll insertSubview:pill atIndex:0];
     }
 
