@@ -261,11 +261,11 @@ static const CGFloat kCapsuleHeight = 54.0;
     self.tabBar.backgroundColor = [UIColor clearColor];
     [self.view addSubview:self.tabBar];
 
-    // v3.0: the tab capsule is true Liquid Glass. v3.6 crash fix:
-    // the scroll view (and the glass selection pill inside it) must
-    // NOT live inside the capsule glass's contentView -- glass
-    // nested inside glass crashes on launch. The scroll view sits
-    // above the capsule as a sibling; both glasses stay true glass.
+    // v3.0: the tab capsule is true Liquid Glass; the tab buttons
+    // scroll inside its content view. (v3.5/v3.6 glass pill crashed
+    // on device both nested and as a sibling; v3.7 reverts the pill
+    // to the v3.4 flat fill and this structure to v3.4 exactly --
+    // user's call: no need for both to be glass.)
     self.tabGlass = IPMakeGlassView(kCapsuleHeight / 2.0);
     [self.tabBar addSubview:self.tabGlass];
 
@@ -274,7 +274,7 @@ static const CGFloat kCapsuleHeight = 54.0;
     self.tabScroll.showsHorizontalScrollIndicator = NO;
     self.tabScroll.showsVerticalScrollIndicator = NO;
     self.tabScroll.alwaysBounceHorizontal = YES;
-    [self.tabBar addSubview:self.tabScroll];
+    [self.tabGlass.contentView addSubview:self.tabScroll];
 
     // no visible "+ 新标签" button (removed v1.11): creating a tab lives in
     // the long-press menu on any tab — and, since v1.12, long-pressing the
@@ -400,7 +400,7 @@ static const CGFloat kCapsuleHeight = 54.0;
     CGFloat barBlock = kCapsuleHeight + 14;
     self.tabBar.frame = CGRectMake(0, top, w, barBlock);
     self.tabGlass.frame = CGRectMake(18, 7, w - 36, kCapsuleHeight);
-    self.tabScroll.frame = self.tabGlass.frame;
+    self.tabScroll.frame = self.tabGlass.bounds;
     self.tabScroll.layer.cornerRadius = kCapsuleHeight / 2.0;
     self.tabScroll.layer.cornerCurve = kCACornerCurveContinuous;
 
@@ -540,14 +540,14 @@ static const CGFloat kCapsuleHeight = 54.0;
         x += bw + 6;
     }
 
-    // Selection lens: a gray-tinted glass pill behind the buttons
-    // that glides to the selected tab (v3.5, user's call: the light
-    // gray pill is glass too, not a flat fill). labelColor tint
-    // keeps it gray in light mode and light gray in dark mode.
+    // Selection pill: native light gray (secondarySystemFill, like
+    // Photos' Library/Collections selected segment), flat fill
+    // gliding behind the buttons. v3.4 form, restored in v3.7.
     if (selectedBtn) {
-        UIColor *pillTint = [UIColor colorWithWhite:0.5 alpha:0.28];
-        UIVisualEffectView *pill = IPMakeGlassViewTint(btnH / 2.0, pillTint);
-        pill.frame = selectedBtn.frame;
+        UIView *pill = [[UIView alloc] initWithFrame:selectedBtn.frame];
+        pill.backgroundColor = [self selectedTabPillColor];
+        pill.layer.cornerRadius = btnH / 2.0;
+        pill.layer.cornerCurve = kCACornerCurveContinuous;
         pill.tag = 9000;
         pill.userInteractionEnabled = NO;
         [self.tabScroll insertSubview:pill atIndex:0];
