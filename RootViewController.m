@@ -1,6 +1,16 @@
 #import "RootViewController.h"
 #import <QuartzCore/QuartzCore.h>
 
+// v3.8 diagnostic breadcrumbs (see AppDelegate.m)
+static void IPDiagStage(NSString *stage) {
+    NSString *dir = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *path = [dir stringByAppendingPathComponent:@"ipass-diag.txt"];
+    NSString *line = [NSString stringWithFormat:@"%@ %@\n", [NSDate date], stage];
+    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!fh) { [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]; return; }
+    [fh seekToEndOfFile]; [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]]; [fh closeFile];
+}
+
 // v3.0: native Liquid Glass, monochrome (no brand accent colour).
 // Glass lives only on the floating control layer (tab capsule, add
 // button, card menu buttons); cards are content and stay opaque.
@@ -209,7 +219,10 @@ static const CGFloat kCapsuleHeight = 54.0;
     self.title = @"";
     self.view.backgroundColor = [self pageBackgroundColor];
     self.editingAll = NO;
+    IPDiagStage(@"viewDidLoad start");
     [self loadTabs];
+    IPDiagStage([NSString stringWithFormat:@"loadTabs ok tabs=%lu tab=%ld",
+                 (unsigned long)self.tabs.count, (long)self.tab]);
 
     // v2.2 (user's call): no title text in the nav bar — just the one button
     if (@available(iOS 11.0, *)) {
@@ -236,7 +249,9 @@ static const CGFloat kCapsuleHeight = 54.0;
     // Press feedback moves only the icon, never the glass layer.
     UIButton *fab = [UIButton buttonWithType:UIButtonTypeCustom];
     fab.accessibilityLabel = @"添加账号";
+    IPDiagStage(@"before fab glass");
     self.fabGlass = IPMakeGlassView(27);
+    IPDiagStage(@"fab glass ok");
     self.fabGlass.userInteractionEnabled = NO;
     self.fabGlass.autoresizingMask =
         UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -266,7 +281,9 @@ static const CGFloat kCapsuleHeight = 54.0;
     // on device both nested and as a sibling; v3.7 reverts the pill
     // to the v3.4 flat fill and this structure to v3.4 exactly --
     // user's call: no need for both to be glass.)
+    IPDiagStage(@"before capsule glass");
     self.tabGlass = IPMakeGlassView(kCapsuleHeight / 2.0);
+    IPDiagStage(@"capsule glass ok");
     [self.tabBar addSubview:self.tabGlass];
 
     self.tabScroll = [[UIScrollView alloc] init];
@@ -427,8 +444,12 @@ static const CGFloat kCapsuleHeight = 54.0;
 
     if (fabs(w - self.lastWidth) > 0.5) {
         self.lastWidth = w;
+        static BOOL diagDone = NO;
+        if (!diagDone) IPDiagStage(@"layout rebuildTabs start");
         [self rebuildTabs];
+        if (!diagDone) IPDiagStage(@"rebuildTabs ok, rebuildCards start");
         [self rebuildCards];
+        if (!diagDone) { IPDiagStage(@"rebuildCards ok"); diagDone = YES; }
     }
 }
 
