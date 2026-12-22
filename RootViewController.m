@@ -261,8 +261,11 @@ static const CGFloat kCapsuleHeight = 54.0;
     self.tabBar.backgroundColor = [UIColor clearColor];
     [self.view addSubview:self.tabBar];
 
-    // v3.0: the tab capsule is true Liquid Glass; the tab buttons
-    // scroll inside its content view.
+    // v3.0: the tab capsule is true Liquid Glass. v3.6 crash fix:
+    // the scroll view (and the glass selection pill inside it) must
+    // NOT live inside the capsule glass's contentView -- glass
+    // nested inside glass crashes on launch. The scroll view sits
+    // above the capsule as a sibling; both glasses stay true glass.
     self.tabGlass = IPMakeGlassView(kCapsuleHeight / 2.0);
     [self.tabBar addSubview:self.tabGlass];
 
@@ -271,7 +274,7 @@ static const CGFloat kCapsuleHeight = 54.0;
     self.tabScroll.showsHorizontalScrollIndicator = NO;
     self.tabScroll.showsVerticalScrollIndicator = NO;
     self.tabScroll.alwaysBounceHorizontal = YES;
-    [self.tabGlass.contentView addSubview:self.tabScroll];
+    [self.tabBar addSubview:self.tabScroll];
 
     // no visible "+ 新标签" button (removed v1.11): creating a tab lives in
     // the long-press menu on any tab — and, since v1.12, long-pressing the
@@ -397,7 +400,7 @@ static const CGFloat kCapsuleHeight = 54.0;
     CGFloat barBlock = kCapsuleHeight + 14;
     self.tabBar.frame = CGRectMake(0, top, w, barBlock);
     self.tabGlass.frame = CGRectMake(18, 7, w - 36, kCapsuleHeight);
-    self.tabScroll.frame = self.tabGlass.bounds;
+    self.tabScroll.frame = self.tabGlass.frame;
     self.tabScroll.layer.cornerRadius = kCapsuleHeight / 2.0;
     self.tabScroll.layer.cornerCurve = kCACornerCurveContinuous;
 
@@ -542,7 +545,7 @@ static const CGFloat kCapsuleHeight = 54.0;
     // gray pill is glass too, not a flat fill). labelColor tint
     // keeps it gray in light mode and light gray in dark mode.
     if (selectedBtn) {
-        UIColor *pillTint = [[UIColor labelColor] colorWithAlphaComponent:0.18];
+        UIColor *pillTint = [UIColor colorWithWhite:0.5 alpha:0.28];
         UIVisualEffectView *pill = IPMakeGlassViewTint(btnH / 2.0, pillTint);
         pill.frame = selectedBtn.frame;
         pill.tag = 9000;
