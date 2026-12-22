@@ -1,15 +1,6 @@
 #import "RootViewController.h"
 #import <QuartzCore/QuartzCore.h>
 
-// v3.8 diagnostic breadcrumbs (see AppDelegate.m)
-static void IPDiagStage(NSString *stage) {
-    NSString *dir = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    NSString *path = [dir stringByAppendingPathComponent:@"ipass-diag.txt"];
-    NSString *line = [NSString stringWithFormat:@"%@ %@\n", [NSDate date], stage];
-    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
-    if (!fh) { [line writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil]; return; }
-    [fh seekToEndOfFile]; [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]]; [fh closeFile];
-}
 
 // v3.0: native Liquid Glass, monochrome (no brand accent colour).
 // Glass lives only on the floating control layer (tab capsule, add
@@ -219,10 +210,7 @@ static const CGFloat kCapsuleHeight = 54.0;
     self.title = @"";
     self.view.backgroundColor = [self pageBackgroundColor];
     self.editingAll = NO;
-    IPDiagStage(@"viewDidLoad start");
     [self loadTabs];
-    IPDiagStage([NSString stringWithFormat:@"loadTabs ok tabs=%lu tab=%ld",
-                 (unsigned long)self.tabs.count, (long)self.tab]);
 
     // v2.2 (user's call): no title text in the nav bar — just the one button
     if (@available(iOS 11.0, *)) {
@@ -249,9 +237,7 @@ static const CGFloat kCapsuleHeight = 54.0;
     // Press feedback moves only the icon, never the glass layer.
     UIButton *fab = [UIButton buttonWithType:UIButtonTypeCustom];
     fab.accessibilityLabel = @"添加账号";
-    IPDiagStage(@"before fab glass");
     self.fabGlass = IPMakeGlassView(27);
-    IPDiagStage(@"fab glass ok");
     self.fabGlass.userInteractionEnabled = NO;
     self.fabGlass.autoresizingMask =
         UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -281,9 +267,7 @@ static const CGFloat kCapsuleHeight = 54.0;
     // on device both nested and as a sibling; v3.7 reverts the pill
     // to the v3.4 flat fill and this structure to v3.4 exactly --
     // user's call: no need for both to be glass.)
-    IPDiagStage(@"before capsule glass");
     self.tabGlass = IPMakeGlassView(kCapsuleHeight / 2.0);
-    IPDiagStage(@"capsule glass ok");
     [self.tabBar addSubview:self.tabGlass];
 
     self.tabScroll = [[UIScrollView alloc] init];
@@ -444,12 +428,8 @@ static const CGFloat kCapsuleHeight = 54.0;
 
     if (fabs(w - self.lastWidth) > 0.5) {
         self.lastWidth = w;
-        static BOOL diagDone = NO;
-        if (!diagDone) IPDiagStage(@"layout rebuildTabs start");
         [self rebuildTabs];
-        if (!diagDone) IPDiagStage(@"rebuildTabs ok, rebuildCards start");
         [self rebuildCards];
-        if (!diagDone) { IPDiagStage(@"rebuildCards ok"); diagDone = YES; }
     }
 }
 
@@ -830,16 +810,25 @@ static const CGFloat kCapsuleHeight = 54.0;
 // under the unchanged ipass_tabs_v1 key, so old data loads as-is
 // (no extras key = no extra rows) and the label is user-editable.
 - (NSMutableArray *)extrasOfItem:(NSMutableDictionary *)item {
-    NSMutableArray *extras = item[@"extras"];
-    if (![extras isKindOfClass:[NSMutableArray class]]) {
-        extras = extras ? [extras mutableCopy] : [NSMutableArray array];
-        item[@"extras"] = extras;
-    }
-    for (NSInteger i = 0; i < (NSInteger)extras.count; i++) {
-        if (![extras[i] isKindOfClass:[NSMutableDictionary class]]) {
-            extras[i] = [extras[i] mutableCopy];
+    // v3.9 crash fix (diag log 2026-12-22): arrays read back from
+    // NSUserDefaults are immutable __NSCFArray, which still answers
+    // YES to isKindOfClass:[NSMutableArray class] (CF class-cluster
+    // trap), so the old check skipped the mutableCopy and the first
+    // extras[i] = ... threw "mutating method sent to immutable
+    // object" at launch. Always rebuild a truly mutable, sanitized
+    // copy; entries that are not dictionaries are dropped, label /
+    // value are forced to strings.
+    id raw = item[@"extras"];
+    NSMutableArray *extras = [NSMutableArray array];
+    if ([raw isKindOfClass:[NSArray class]]) {
+        for (id entry in (NSArray *)raw) {
+            if (![entry isKindOfClass:[NSDictionary class]]) { continue; }
+            NSString *label = [entry[@"label"] isKindOfClass:[NSString class]] ? entry[@"label"] : @"";
+            NSString *value = [entry[@"value"] isKindOfClass:[NSString class]] ? entry[@"value"] : @"";
+            [extras addObject:[@{@"label": label, @"value": value} mutableCopy]];
         }
     }
+    item[@"extras"] = extras;
     return extras;
 }
 
